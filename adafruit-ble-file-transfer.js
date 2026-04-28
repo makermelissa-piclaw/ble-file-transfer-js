@@ -46,13 +46,31 @@ class FileTransferClient {
     async onDisconnected() {
         //ftc disconnected;
         this._transfer = null;
-        if (this._reject != null) {
-            this._reject("disconnected");
-            this._reject = null;
-            this._resolve = null;
-        }
+        this._settleReject("disconnected");
         this._command = ANY_COMMAND;
         this._offset = 0;
+    }
+
+    // Resolve the pending command promise if one is outstanding, then clear it.
+    // Safe to call when no command is in flight (no-op).
+    _settleResolve(value) {
+        const resolve = this._resolve;
+        this._resolve = null;
+        this._reject = null;
+        if (resolve != null) {
+            resolve(value);
+        }
+    }
+
+    // Reject the pending command promise if one is outstanding, then clear it.
+    // Safe to call when no command is in flight (no-op).
+    _settleReject(reason) {
+        const reject = this._reject;
+        this._resolve = null;
+        this._reject = null;
+        if (reject != null) {
+            reject(reason);
+        }
     }
 
     async checkConnection() {
@@ -209,20 +227,16 @@ class FileTransferClient {
         let freeSpace = payload.getUint32(16, true);
         if (status != STATUS_OK) {
             if (status == STATUS_ERROR_USB_MOUNTED) {
-                this._reject("Unable to write while USB connected");
+                this._settleReject("Unable to write while USB connected");
             } else if (status == STATUS_ERROR) {
-                this._reject("Invalid Path");
+                this._settleReject("Invalid Path");
             } else {
-                this._reject("Unknown Status: " + status);
+                this._settleReject("Unknown Status: " + status);
             }
-            this._reject = null;
-            this._resolve = null;
             return ANY_COMMAND;
         }
         if (freeSpace == 0) {
-            this._resolve();
-            this._reject = null;
-            this._resolve = null;
+            this._settleResolve();
             return ANY_COMMAND;
         }
         var header = new ArrayBuffer(12);
@@ -247,14 +261,12 @@ class FileTransferClient {
         let chunkLength = payload.getUint32(12, true);
         if (status != STATUS_OK) {
             if (status == STATUS_ERROR_USB_MOUNTED) {
-                this._reject("Unable to read while USB connected");
+                this._settleReject("Unable to read while USB connected");
             } else if (status == STATUS_ERROR) {
-                this._reject("Invalid Path");
+                this._settleReject("Invalid Path");
             } else {
-                this._reject("Unknown Status: " + status);
+                this._settleReject("Unknown Status: " + status);
             }
-            this._resolve = null;
-            this._reject = null;
             this._incomingFile = null;
             this._incomingOffset = 0;
             return ANY_COMMAND;
@@ -273,12 +285,10 @@ class FileTransferClient {
         let remaining = this._incomingFile.byteLength - this._incomingOffset;
         if (remaining == 0) {
             if (this._raw) {
-                this._resolve(new Blob([this._incomingFile]));
+                this._settleResolve(new Blob([this._incomingFile]));
             } else {
-                this._resolve(new TextDecoder().decode(this._incomingFile));
+                this._settleResolve(new TextDecoder().decode(this._incomingFile));
             }
-            this._resolve = null;
-            this._reject = null;
             this._incomingFile = null;
             this._incomingOffset = 0;
             return ANY_COMMAND;
@@ -306,14 +316,12 @@ class FileTransferClient {
         let totalItems = payload.getUint32(8, true);
         if (status != STATUS_OK) {
             if (status == STATUS_ERROR_USB_MOUNTED) {
-                this._reject("Unable to read while USB connected");
+                this._settleReject("Unable to read while USB connected");
             } else if (status == STATUS_ERROR) {
-                this._reject("Invalid Path");
+                this._settleReject("Invalid Path");
             } else {
-                this._reject("Unknown Status: " + status);
+                this._settleReject("Unknown Status: " + status);
             }
-            this._resolve = null;
-            this._reject = null;
             return ANY_COMMAND;
         }
 
@@ -368,9 +376,7 @@ class FileTransferClient {
             }
         }
 
-        this._resolve(paths);
-        this._resolve = null;
-        this._reject = null;
+        this._settleResolve(paths);
         return ANY_COMMAND;
     }
 
@@ -384,18 +390,16 @@ class FileTransferClient {
 
         if (status != STATUS_OK) {
             if (status == STATUS_ERROR_USB_MOUNTED) {
-                this._reject("Unable to write while USB connected");
+                this._settleReject("Unable to write while USB connected");
             } else if (status == STATUS_ERROR) {
-                this._reject("Invalid Path");
+                this._settleReject("Invalid Path");
             } else {
-                this._reject("Unknown Status: " + status);
+                this._settleReject("Unknown Status: " + status);
             }
         } else {
-            this._resolve(true);
+            this._settleResolve(true);
         }
 
-        this._resolve = null;
-        this._reject = null;
         return ANY_COMMAND;
     }
 
@@ -409,18 +413,16 @@ class FileTransferClient {
         let status = payload.getUint8(1);
         if (status != STATUS_OK) {
             if (status == STATUS_ERROR_USB_MOUNTED) {
-                this._reject("Unable to write while USB connected");
+                this._settleReject("Unable to write while USB connected");
             } else if (status == STATUS_ERROR) {
-                this._reject("File or Folder not found");
+                this._settleReject("File or Folder not found");
             } else {
-                this._reject("Unknown Status: " + status);
+                this._settleReject("Unknown Status: " + status);
             }
         } else {
-            this._resolve(true);
+            this._settleResolve(true);
         }
 
-        this._resolve = null;
-        this._reject = null;
         return ANY_COMMAND;
     }
 
@@ -434,17 +436,15 @@ class FileTransferClient {
         let status = payload.getUint8(1);
         if (status != STATUS_OK) {
             if (status == STATUS_ERROR_USB_MOUNTED) {
-                this._reject("Unable to write while USB connected");
+                this._settleReject("Unable to write while USB connected");
             } else if (status == STATUS_ERROR) {
-                this._reject("Unable to move file");
+                this._settleReject("Unable to move file");
             } else {
-                this._reject("Unknown Status: " + status);
+                this._settleReject("Unknown Status: " + status);
             }
         } else {
-            this._resolve(true);
+            this._settleResolve(true);
         }
-        this._resolve = null;
-        this._reject = null;
         return ANY_COMMAND;
     }
 
